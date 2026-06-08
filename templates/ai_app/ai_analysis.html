@@ -1,0 +1,182 @@
+{% extends 'base.html' %}
+{% block title %}AI智能分析 - 空气质量数据分析与预测系统{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h2><i class="fa fa-magic"></i> AI 智能空气质量分析</h2>
+    <div class="breadcrumb"><a href="/">首页</a> / AI智能分析</div>
+    <p style="color:#999; font-size:13px;">基于 DeepSeek 大模型 + 和风天气实时数据 | 分析的是当前最新空气质量</p>
+</div>
+
+<div class="row">
+    <!-- 左侧：触发分析 -->
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-header"><i class="fa fa-cogs"></i> 分析设置</div>
+            <div class="card-body">
+                {% if recent_summary %}
+                <div style="margin-bottom:16px; padding:12px; background:#e3f2fd; border-radius:8px;">
+                    <strong>{{ recent_summary.city }}</strong> 近 {{ recent_summary.days }} 天数据概览：
+                    <div class="row" style="margin-top:8px;">
+                        <div class="col-xs-6"><small>平均AQI: <strong>{{ recent_summary.avg_aqi }}</strong></small></div>
+                        <div class="col-xs-6"><small>平均PM2.5: <strong>{{ recent_summary.avg_pm25 }}</strong></small></div>
+                        <div class="col-xs-6"><small>平均PM10: <strong>{{ recent_summary.avg_pm10 }}</strong></small></div>
+                        <div class="col-xs-6"><small>平均CO: <strong>{{ recent_summary.avg_co }}</strong></small></div>
+                    </div>
+                </div>
+                {% endif %}
+
+                <form id="aiForm">
+                    {% csrf_token %}
+                    <div class="form-group">
+                        <label>省份</label>
+                        <select id="provSelect" class="form-control">
+                            <option value="">-- 选择省份 --</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label>城市</label>
+                        <select id="citySelect" name="city" class="form-control" disabled>
+                            <option value="">-- 先选省份 --</option>
+                        </select>
+                    </div>
+
+                    <script>
+                    initCitySelector('provSelect', 'citySelect', null, '{{ default_city }}');
+                    // AI页面不需要自动提交，用户手动点击按钮
+                    document.getElementById('citySelect').addEventListener('change', function() {
+                        // 不自动提交，等用户点击按钮
+                    });
+                    </script>
+                    <div class="form-group">
+                        <label>分析天数</label>
+                        <select name="days" class="form-control">
+                            <option value="7">最近7天</option>
+                            <option value="15">最近15天</option>
+                            <option value="10" selected>最近10天</option>
+                            <option value="30">最近30天</option>
+                            <option value="60">最近60天</option>
+                            <option value="90">最近90天</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-block" style="padding:12px; font-size:15px;" id="analyzeBtn">
+                        <i class="fa fa-magic"></i> 开始AI分析
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header"><i class="fa fa-heartbeat"></i> 健康建议查询</div>
+            <div class="card-body">
+                <form id="healthForm">
+                    {% csrf_token %}
+                    <div class="form-group">
+                        <label>输入AQI指数值</label>
+                        <input type="number" name="aqi" class="form-control" placeholder="如: 150" required>
+                    </div>
+                    <button type="submit" class="btn btn-outline-primary btn-block" id="healthBtn">
+                        <i class="fa fa-heart"></i> 获取健康建议
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- 右侧：分析结果 -->
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header">
+                <i class="fa fa-file-text-o"></i> AI分析报告
+                <span id="aiStatus" style="float:right; font-weight:normal; font-size:13px;"></span>
+            </div>
+            <div class="card-body">
+                <div id="aiResult" style="white-space:pre-wrap; line-height:1.8; font-size:14px; min-height:300px; max-height:70vh; overflow-y:auto;">
+                    <div style="text-align:center; padding:60px 20px; color:#ccc;">
+                        <i class="fa fa-arrow-left" style="font-size:48px;"></i>
+                        <p style="margin-top:12px;">选择城市并点击"开始AI分析"</p>
+                        <p style="font-size:12px; color:#aaa;">分析当前实时空气质量数据（和风天气 + DeepSeek）</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function getCSRFToken() {
+    return document.querySelector('[name=csrfmiddlewaretoken]').value;
+}
+
+// AI分析
+$('#aiForm').on('submit', function(e) {
+    e.preventDefault();
+    var btn = $('#analyzeBtn');
+    var resultDiv = $('#aiResult');
+    var statusSpan = $('#aiStatus');
+
+    btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> AI分析中...');
+    statusSpan.html('<i class="fa fa-spinner fa-spin"></i> 正在调用DeepSeek大模型...');
+    resultDiv.html('<div style="text-align:center; padding:40px;"><i class="fa fa-spinner fa-spin" style="font-size:36px; color:#1d84df;"></i><p style="margin-top:16px; color:#999;">AI正在分析数据，请稍候...</p></div>');
+
+    $.ajax({
+        url: '{% url "ai_app:ai_analyze_api" %}',
+        type: 'POST',
+        data: $(this).serialize(),
+        headers: {'X-CSRFToken': getCSRFToken()},
+        success: function(res) {
+            btn.prop('disabled', false).html('<i class="fa fa-magic"></i> 开始AI分析');
+            if (res.success) {
+                var srcLabel = res.data_source || '实时数据';
+                statusSpan.html('<i class="fa fa-check-circle" style="color:#009966;"></i> 分析完成 | ' + srcLabel);
+                resultDiv.html(res.response);
+            } else {
+                statusSpan.html('<i class="fa fa-times-circle" style="color:#CC0033;"></i> 分析失败');
+                resultDiv.html('<div style="color:#CC0033; padding:20px;"><strong>分析失败:</strong> ' + res.response + '</div>');
+            }
+        },
+        error: function(xhr) {
+            btn.prop('disabled', false).html('<i class="fa fa-magic"></i> 开始AI分析');
+            statusSpan.html('<i class="fa fa-times-circle" style="color:#CC0033;"></i> 请求失败');
+            resultDiv.html('<div style="color:#CC0033;">请求失败，状态码: ' + xhr.status + '</div>');
+        }
+    });
+});
+
+// 健康建议
+$('#healthForm').on('submit', function(e) {
+    e.preventDefault();
+    var btn = $('#healthBtn');
+    var resultDiv = $('#aiResult');
+    var statusSpan = $('#aiStatus');
+
+    btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> 查询中...');
+    statusSpan.html('<i class="fa fa-spinner fa-spin"></i> 正在查询健康建议...');
+    resultDiv.html('<div style="text-align:center; padding:40px;"><i class="fa fa-spinner fa-spin" style="font-size:36px; color:#1d84df;"></i></div>');
+
+    $.ajax({
+        url: '{% url "ai_app:health_advice_api" %}',
+        type: 'POST',
+        data: $(this).serialize(),
+        headers: {'X-CSRFToken': getCSRFToken()},
+        success: function(res) {
+            btn.prop('disabled', false).html('<i class="fa fa-heart"></i> 获取健康建议');
+            if (res.success) {
+                statusSpan.html('<i class="fa fa-check-circle" style="color:#009966;"></i> 建议已生成');
+                resultDiv.html(res.response);
+            } else {
+                statusSpan.html('<i class="fa fa-times-circle" style="color:#CC0033;"></i>');
+                resultDiv.html('<div style="color:#CC0033;">' + res.response + '</div>');
+            }
+        },
+        error: function(xhr) {
+            btn.prop('disabled', false).html('<i class="fa fa-heart"></i> 获取健康建议');
+            statusSpan.html('<i class="fa fa-times-circle" style="color:#CC0033;"></i>');
+            resultDiv.html('<div style="color:#CC0033;">请求失败</div>');
+        }
+    });
+});
+</script>
+{% endblock %}

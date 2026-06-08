@@ -1,0 +1,74 @@
+# ==================== 敏感凭据 ====================
+.env
+config.local.py
+*.pem
+*.key
+*-secret.yaml
+credentials.json
+
+# ==================== Python ====================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+dist/
+build/
+eggs/
+*.egg
+*.whl
+.env
+.venv
+env/
+venv/
+env.bak/
+venv.bak/
+
+# ==================== Django ====================
+*.log
+logs/*
+!logs/.gitkeep
+local_settings.py
+db.sqlite3
+db.sqlite3-journal
+media/
+staticfiles/
+static_root/
+
+# ==================== ML 模型文件（体积大） ====================
+ml_models/*.pkl
+ml_models/*.joblib
+ml_models/*.h5
+ml_models/*.pb
+
+# ==================== Claude ====================
+.claude/
+
+# ==================== IDE / 编辑器 ====================
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.project
+.pydevproject
+.settings/
+*.sublime-*
+
+# ==================== 系统文件 ====================
+.DS_Store
+Thumbs.db
+Desktop.ini
+*.tmp
+*.bak
+
+# ==================== 数据文件 ====================
+data.csv
+*.xlsx
+*.xls
+*.sql
+*.sql.gz
+
+# ==================== Node.js ====================
+node_modules/
+package-lock.json

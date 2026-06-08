@@ -1,0 +1,244 @@
+{% extends 'base.html' %}
+{% block title %}实时空气质量 - 和风天气{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h2><i class="qi-101"></i> 实时空气质量监控</h2>
+    <div class="breadcrumb"><a href="/">首页</a> / 实时空气质量
+        {% if data_source %}
+        <span style="color:#009966; margin-left:8px;">
+            <i class="fa fa-check-circle"></i> 数据源: {{ data_source }}
+        </span>
+        {% endif %}
+    </div>
+</div>
+
+<!-- 城市选择 - 省份-城市二级联动 -->
+<div class="card">
+    <div class="card-body">
+        <form method="get" class="form-inline" id="cityForm">
+            <label style="margin-right:6px;"><i class="fa fa-map-marker"></i> 城市:</label>
+            <div class="form-group" style="margin-right:8px;">
+                <select id="provSelect" class="form-control" style="min-width:120px;">
+                    <option value="">-- 省份 --</option>
+                </select>
+            </div>
+            <div class="form-group" style="margin-right:8px;">
+                <select id="citySelect" class="form-control" style="min-width:140px;" disabled>
+                    <option value="">-- 城市 --</option>
+                </select>
+            </div>
+            <div class="form-group">
+                <input type="text" id="cityInput" name="city" class="form-control" placeholder="或直接输入..." value="{{ selected_city }}" style="width:150px;">
+                <button type="submit" class="btn btn-primary" style="margin-left:6px;">
+                    <i class="fa fa-search"></i> 查询
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script>
+// 初始化时不自动提交（第三个参数null），由我们手动控制
+initCitySelector('provSelect', 'citySelect', null, '{{ selected_city }}');
+
+// 手动输入时清除联动
+document.getElementById('cityInput').addEventListener('input', function() {
+    document.getElementById('provSelect').value = '';
+    document.getElementById('citySelect').value = '';
+    document.getElementById('citySelect').disabled = true;
+});
+
+// 下拉选城市 → 更新文本框（用户点击按钮提交）
+document.getElementById('citySelect').addEventListener('change', function() {
+    if (this.value) {
+        document.getElementById('cityInput').value = this.value;
+    }
+});
+</script>
+
+{% if error_msg %}
+<div class="alert alert-warning">
+    <i class="fa fa-exclamation-triangle"></i> {{ error_msg }}
+    <p style="margin-top:8px; font-size:12px;">提示: 请检查城市名拼写，或确认API Key已正确配置</p>
+</div>
+{% endif %}
+
+{% if data and data.now_success %}
+<!-- 城市天气+AQI综合信息 -->
+{% if weather and weather.weather.success %}
+<div class="weather-banner">
+    <div>
+        <strong style="font-size:16px;">{{ selected_city }}</strong>
+        <span style="margin-left:12px;font-size:24px;font-weight:700;">{{ weather.weather.temp }}°C</span>
+        <span style="margin-left:8px;color:#555;">{{ weather.weather.text }}</span>
+    </div>
+    <div style="display:flex;gap:20px;font-size:13px;color:#555;">
+        <span title="湿度"><i class="fa fa-tint" style="color:#1d84df;"></i> {{ weather.weather.humidity }}%</span>
+        <span title="风力"><i class="qi-102" style="font-size:16px;"></i> {{ weather.weather.wind_dir }} {{ weather.weather.wind_scale }}级</span>
+        <span title="体感"><i class="fa fa-thermometer-half" style="color:#FF9933;"></i> 体感 {{ weather.weather.feels_like }}°C</span>
+    </div>
+</div>
+{% endif %}
+
+<!-- AQI 大数字展示 + 污染物分布 -->
+<div class="row" style="margin-bottom:20px;">
+    <div class="col-md-4">
+        <div class="card" style="text-align:center;">
+            <div class="card-body" style="padding:30px;">
+                <div style="font-size:14px; color:#999; margin-bottom:4px;">
+                    {{ data.city.name }} - 实时AQI
+                    {% if data.now.pub_time %}
+                    <br><span style="font-size:11px; color:#aaa;">{{ data.now.pub_time|slice:':16' }}</span>
+                    {% endif %}
+                </div>
+                <div id="bigAQI" style="font-size:96px; font-weight:700; line-height:1;"></div>
+                <div id="bigCategory" style="display:inline-block; padding:8px 24px; border-radius:20px; color:#fff; font-size:18px; font-weight:600; margin-top:4px;"></div>
+                <div style="margin-top:8px; font-size:13px; color:#999;">
+                    首要污染物: <strong>{{ data.now.primary|default:'无' }}</strong>
+                </div>
+                <div style="margin-top:4px; font-size:11px; color:#aaa;">
+                    监测站: {{ data.now.station_name|default:'--' }}
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header"><i class="fa fa-bar-chart"></i> 污染物浓度分布</div>
+            <div class="card-body">
+                <div id="pollutantChart" style="height:300px;"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 6项污染物详情 -->
+<div class="row pollutant-grid">
+    {% with pollutants=data.now %}
+    <div class="col-lg-2 col-md-4 col-xs-6 pollutant-item">
+        <div class="stat-card">
+            <div class="stat-icon" style="background:linear-gradient(135deg,#e53935,#c62828);"><i class="qi-1001"></i></div>
+            <div><div class="stat-value">{{ pollutants.pm2p5 }}</div><div class="stat-label">PM2.5 ug/m³</div></div>
+        </div>
+    </div>
+    <div class="col-lg-2 col-md-4 col-xs-6 pollutant-item">
+        <div class="stat-card">
+            <div class="stat-icon" style="background:linear-gradient(135deg,#fb8c00,#e65100);"><i class="qi-1002"></i></div>
+            <div><div class="stat-value">{{ pollutants.pm10 }}</div><div class="stat-label">PM10 ug/m³</div></div>
+        </div>
+    </div>
+    <div class="col-lg-2 col-md-4 col-xs-6 pollutant-item">
+        <div class="stat-card">
+            <div class="stat-icon" style="background:linear-gradient(135deg,#7b1fa2,#4a148c);"><i class="qi-1003"></i></div>
+            <div><div class="stat-value">{{ pollutants.so2 }}</div><div class="stat-label">SO₂ ug/m³</div></div>
+        </div>
+    </div>
+    <div class="col-lg-2 col-md-4 col-xs-6 pollutant-item">
+        <div class="stat-card">
+            <div class="stat-icon" style="background:linear-gradient(135deg,#1976d2,#0d47a1);"><i class="qi-1004"></i></div>
+            <div><div class="stat-value">{{ pollutants.no2 }}</div><div class="stat-label">NO₂ ug/m³</div></div>
+        </div>
+    </div>
+    <div class="col-lg-2 col-md-4 col-xs-6 pollutant-item">
+        <div class="stat-card">
+            <div class="stat-icon" style="background:linear-gradient(135deg,#00838f,#004d40);"><i class="qi-1005"></i></div>
+            <div><div class="stat-value">{{ pollutants.co }}</div><div class="stat-label">CO mg/m³</div></div>
+        </div>
+    </div>
+    <div class="col-lg-2 col-md-4 col-xs-6 pollutant-item">
+        <div class="stat-card">
+            <div class="stat-icon" style="background:linear-gradient(135deg,#e65100,#bf360c);"><i class="qi-1006"></i></div>
+            <div><div class="stat-value">{{ pollutants.o3 }}</div><div class="stat-label">O₃ ug/m³</div></div>
+        </div>
+    </div>
+    {% endwith %}
+</div>
+
+<!-- 健康建议 -->
+{% if data.now.health_effect %}
+<div class="card" style="margin-top:16px;">
+    <div class="card-header"><i class="qi-1601"></i> 健康提示（和风天气）</div>
+    <div class="card-body" style="padding:16px 20px;">
+        <p style="margin-bottom:10px;"><strong>{{ data.now.health_effect }}</strong></p>
+        {% if data.now.health_advice_general %}
+        <p style="font-size:13px; margin-bottom:6px;">
+            <span class="aqi-badge" style="background:#1d84df;">一般人群</span>
+            {{ data.now.health_advice_general }}
+        </p>
+        {% endif %}
+        {% if data.now.health_advice_sensitive %}
+        <p style="font-size:13px;">
+            <span class="aqi-badge" style="background:#FF9933;">敏感人群</span>
+            {{ data.now.health_advice_sensitive }}
+        </p>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
+
+<!-- 生活指数 -->
+{% if weather and weather.indices and weather.indices.success %}
+<div class="card" style="margin-top:16px;">
+    <div class="card-header"><i class="fa fa-list"></i> 生活指数</div>
+    <div class="card-body" style="padding:12px 20px;">
+        <div class="row">
+            {% for idx in weather.indices.indices %}
+            <div class="col-md-3 col-sm-6" style="padding:8px 12px;">
+                <strong>{{ idx.name }}</strong>
+                <span class="aqi-badge" style="margin-left:6px;font-size:11px;background:#1d84df;">{{ idx.category }}</span>
+                <div style="font-size:12px;color:#999;margin-top:2px;">{{ idx.text }}</div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endif %}
+
+{% else %}
+<div style="text-align:center; padding:60px 20px; color:#ccc;">
+    <i class="fa fa-cloud" style="font-size:64px;"></i>
+    <p style="margin-top:16px; font-size:16px;">请选择一个城市查看实时空气质量数据</p>
+    <p style="font-size:12px;">数据源: 和风天气 + WAQI 双数据源</p>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% if data and data.now_success %}
+<script>
+(function() {
+    var aqi = {{ data.now.aqi }};
+    var cat = getCat(aqi);
+    var el = document.getElementById('bigAQI');
+    var catEl = document.getElementById('bigCategory');
+    if (el) { el.textContent = aqi; el.style.color = cat.color; }
+    if (catEl) { catEl.textContent = cat.name; catEl.style.backgroundColor = cat.color; }
+})();
+
+(function() {
+    var c = echarts.init(document.getElementById('pollutantChart'));
+    c.setOption({
+        tooltip: { trigger: 'axis' },
+        grid: { left: '3%', right: '4%', bottom: '3%', containLabel: true },
+        xAxis: { type: 'category', data: ['PM2.5','PM10','SO2','NO2','CO','O3'] },
+        yAxis: { type: 'value' },
+        series: [{
+            type: 'bar', barWidth: '50%',
+            label: { show: true, position: 'top' },
+            data: [
+                {value: {{ data.now.pm2p5 }}, itemStyle: {color: '#e53935'}},
+                {value: {{ data.now.pm10 }}, itemStyle: {color: '#fb8c00'}},
+                {value: {{ data.now.so2 }}, itemStyle: {color: '#7b1fa2'}},
+                {value: {{ data.now.no2 }}, itemStyle: {color: '#1976d2'}},
+                {value: {{ data.now.co }}, itemStyle: {color: '#00838f'}},
+                {value: {{ data.now.o3 }}, itemStyle: {color: '#e65100'}},
+            ]
+        }]
+    });
+    window.addEventListener('resize', function() { c.resize(); });
+})();
+
+</script>
+{% endif %}
+{% endblock %}

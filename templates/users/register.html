@@ -1,0 +1,60 @@
+{% extends 'base.html' %}
+{% block title %}用户注册 - 空气质量数据分析与预测系统{% endblock %}
+
+{% block content %}
+<div style="max-width:480px; margin:40px auto;">
+    <div class="card">
+        <div class="card-body" style="padding:40px;">
+            <div style="text-align:center; margin-bottom:30px;">
+                <i class="fa fa-user-plus" style="font-size:48px; color:#1d84df;"></i>
+                <h3 style="margin-top:12px; font-weight:700;">用户注册</h3>
+                <p style="color:#999; font-size:14px;">创建您的空气质量数据分析系统账户</p>
+            </div>
+            <form method="post">
+                {% csrf_token %}
+                <div class="form-group">
+                    <label>用户名 <span style="color:#999;">*</span></label>
+                    {{ form.username }}
+                    {% if form.username.errors %}
+                        <small class="text-danger">{{ form.username.errors.0 }}</small>
+                    {% endif %}
+                </div>
+                <div class="form-group">
+                    <label>邮箱 <span style="color:#999;">*</span></label>
+                    {{ form.email }}
+                    {% if form.email.errors %}
+                        <small class="text-danger">{{ form.email.errors.0 }}</small>
+                    {% endif %}
+                </div>
+                <div class="form-group">
+                    <label>手机号</label>
+                    {{ form.phone }}
+                </div>
+                <div class="form-group">
+                    <label>密码 <span style="color:#999;">*</span></label>
+                    {{ form.password1 }}
+                    {% if form.password1.errors %}
+                        <small class="text-danger">{{ form.password1.errors.0 }}</small>
+                    {% endif %}
+                    {% if form.password1.help_text %}
+                        <small class="help-block" style="color:#999;">{{ form.password1.help_text|safe }}</small>
+                    {% endif %}
+                </div>
+                <div class="form-group">
+                    <label>确认密码 <span style="color:#999;">*</span></label>
+                    {{ form.password2 }}
+                    {% if form.password2.errors %}
+                        <small class="text-danger">{{ form.password2.errors.0 }}</small>
+                    {% endif %}
+                </div>
+                <button type="submit" class="btn btn-primary btn-block" style="padding:12px; font-size:16px;">
+                    <i class="fa fa-check-circle"></i> 注册
+                </button>
+            </form>
+            <div style="text-align:center; margin-top:20px; font-size:14px;">
+                已有账号？<a href="{% url 'users:login' %}">立即登录</a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

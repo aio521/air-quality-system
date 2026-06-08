@@ -1,0 +1,237 @@
+{% extends 'base.html' %}
+{% block title %}空气质量预测 - 空气质量数据分析与预测系统{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h2><i class="fa fa-line-chart"></i> 空气质量预测</h2>
+    <div class="breadcrumb"><a href="/">首页</a> / 空气质量预测</div>
+</div>
+
+<div class="row">
+    <!-- 预测输入表单 -->
+    <div class="col-md-5">
+        <div class="card">
+            <div class="card-header"><i class="fa fa-edit"></i> 输入预测参数</div>
+            <div class="card-body">
+                <div id="modelStatus" style="margin-bottom:16px; padding:12px; border-radius:8px; background:#fff3e0; font-size:13px;">
+                    {% if model_ready %}
+                        <i class="fa fa-check-circle" style="color:#009966;"></i>
+                        模型已就绪（最优模型: <strong>{{ best_model }}</strong>）
+                    {% else %}
+                        <i class="fa fa-exclamation-triangle" style="color:#FF9933;"></i>
+                        模型尚未训练，请先训练模型
+                        <button class="btn btn-sm btn-warning" onclick="trainModel()" style="margin-left:8px;">
+                            <i class="fa fa-cog"></i> 训练模型
+                        </button>
+                    {% endif %}
+                </div>
+                <form id="predictForm">
+                    {% csrf_token %}
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="form-group">
+                                <label>PM2.5 (μg/m³)</label>
+                                <input type="number" step="0.1" name="pm25" class="form-control" placeholder="如: 35.5" required>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="form-group">
+                                <label>SO₂ (μg/m³)</label>
+                                <input type="number" step="0.1" name="so2" class="form-control" placeholder="如: 10.2" required>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="form-group">
+                                <label>NO₂ (μg/m³)</label>
+                                <input type="number" step="0.1" name="no2" class="form-control" placeholder="如: 30.8" required>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="form-group">
+                                <label>PM10 (μg/m³)</label>
+                                <input type="number" step="0.1" name="pm10" class="form-control" placeholder="如: 60.3" required>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="row">
+                        <div class="col-md-6">
+                            <div class="form-group">
+                                <label>CO (mg/m³)</label>
+                                <input type="number" step="0.01" name="co" class="form-control" placeholder="如: 0.8" required>
+                            </div>
+                        </div>
+                        <div class="col-md-6">
+                            <div class="form-group">
+                                <label>月份</label>
+                                <select name="month" class="form-control" required>
+                                    {% for m in months %}
+                                    <option value="{{ m }}">{{ m }}月</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary btn-block" style="padding:12px; font-size:16px; margin-top:8px;">
+                        <i class="fa fa-calculator"></i> 预测空气质量
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        {% if model_ready and model_eval %}
+        <div class="card">
+            <div class="card-header"><i class="fa fa-info-circle"></i> 模型评估指标</div>
+            <div class="card-body">
+                <table class="table table-bordered" style="font-size:13px;">
+                    <thead><tr><th>模型</th><th>MSE</th><th>MAE</th><th>R²</th></tr></thead>
+                    <tbody>
+                        {% for name, metrics in model_eval.items %}
+                        <tr>
+                            <td><strong>{{ name }}</strong></td>
+                            <td>{{ metrics.MSE }}</td>
+                            <td>{{ metrics.MAE }}</td>
+                            <td>{{ metrics.R2 }}</td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+        {% endif %}
+    </div>
+
+    <!-- 预测结果 -->
+    <div class="col-md-7">
+        <div class="card">
+            <div class="card-header"><i class="fa fa-bullseye"></i> 预测结果</div>
+            <div class="card-body">
+                <div id="resultContainer" style="display:none;">
+                    <div style="text-align:center; padding:20px;">
+                        <div id="aqiValue" style="font-size:72px; font-weight:700; line-height:1;"></div>
+                        <div id="aqiCategory" style="display:inline-block; padding:8px 24px; border-radius:20px; color:#fff; font-size:18px; font-weight:600; margin-top:8px;"></div>
+                        <div id="aqiDescription" style="margin-top:16px; padding:16px; background:#f8f9fa; border-radius:8px; font-size:14px; color:#666;"></div>
+                    </div>
+                </div>
+                <div id="resultPlaceholder" style="text-align:center; padding:60px 20px; color:#ccc;">
+                    <i class="fa fa-arrow-left" style="font-size:48px;"></i>
+                    <p style="margin-top:12px;">请在左侧输入参数并点击预测</p>
+                </div>
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="card-header"><i class="fa fa-lightbulb-o"></i> AQI等级参考</div>
+            <div class="card-body">
+                <table class="table table-bordered" style="font-size:12px; margin:0;">
+                    <tr><td style="background:#009966; color:#fff;">优</td><td>0-50</td><td>空气质量令人满意，基本无空气污染</td></tr>
+                    <tr><td style="background:#FFDE33;">良</td><td>51-100</td><td>空气质量可接受，少数敏感人群减少户外活动</td></tr>
+                    <tr><td style="background:#FF9933; color:#fff;">轻度污染</td><td>101-150</td><td>易感人群症状有轻度加剧</td></tr>
+                    <tr><td style="background:#CC0033; color:#fff;">中度污染</td><td>151-200</td><td>进一步加剧易感人群症状</td></tr>
+                    <tr><td style="background:#660099; color:#fff;">重度污染</td><td>201-300</td><td>心脏病和肺病患者症状显著加剧</td></tr>
+                    <tr><td style="background:#7E0023; color:#fff;">严重污染</td><td>&gt;300</td><td>健康人群运动耐受力降低</td></tr>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+function getCSRFToken() {
+    return document.querySelector('[name=csrfmiddlewaretoken]').value;
+}
+
+// 简易 Toast 通知（替代 alert）
+function showToast(msg, type) {
+    type = type || 'info';
+    var colors = {success:'#009966', error:'#CC0033', warning:'#FF9933', info:'#1d84df'};
+    var icons = {success:'fa-check-circle', error:'fa-times-circle', warning:'fa-exclamation-triangle', info:'fa-info-circle'};
+    var toast = document.createElement('div');
+    toast.style.cssText = 'position:fixed;top:20px;right:20px;z-index:9999;padding:12px 24px;border-radius:8px;color:#fff;font-size:14px;max-width:400px;box-shadow:0 4px 12px rgba(0,0,0,0.2);transition:opacity 0.3s;';
+    toast.style.background = colors[type] || colors.info;
+    toast.innerHTML = '<i class="fa ' + (icons[type]||icons.info) + '"></i> ' + msg;
+    document.body.appendChild(toast);
+    setTimeout(function() { toast.style.opacity = '0'; setTimeout(function() { toast.remove(); }, 300); }, 3000);
+}
+
+function trainModel() {
+    if (!confirm('模型训练可能需要数十秒到数分钟，确定要开始训练吗？')) return;
+
+    var btn = event.target;
+    var statusDiv = document.getElementById('modelStatus');
+    btn.disabled = true;
+    btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> 训练中...';
+
+    // 模拟训练阶段进度
+    var stages = ['数据预处理', '训练LinearRegression', '训练RandomForest', '训练KNN', 'GridSearchCV调参'];
+    var stageIdx = 0;
+    var stageInterval = setInterval(function() {
+        if (stageIdx < stages.length) {
+            btn.innerHTML = '<i class="fa fa-spinner fa-spin"></i> ' + stages[stageIdx] + '...';
+            stageIdx++;
+        }
+    }, 2000);
+
+    $.ajax({
+        url: '{% url "aqi:train_model_api" %}',
+        type: 'POST',
+        headers: {'X-CSRFToken': getCSRFToken()},
+        success: function(res) {
+            clearInterval(stageInterval);
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fa fa-cog"></i> 训练模型';
+            if (res.success) {
+                showToast('模型训练成功！最优模型: ' + res.best_model, 'success');
+                // 更新页面状态，不刷新
+                statusDiv.innerHTML = '<i class="fa fa-check-circle" style="color:#009966;"></i> 模型已就绪（最优模型: <strong>' + res.best_model + '</strong>）';
+                // 刷新模型评估指标
+                setTimeout(function() { location.reload(); }, 1500);
+            } else {
+                showToast('训练失败: ' + (res.message || '未知错误'), 'error');
+            }
+        },
+        error: function() {
+            clearInterval(stageInterval);
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fa fa-cog"></i> 训练模型';
+            showToast('请求失败，请检查网络连接', 'error');
+        }
+    });
+}
+
+$('#predictForm').on('submit', function(e) {
+    e.preventDefault();
+    var btn = $(this).find('button[type=submit]');
+    btn.prop('disabled', true).html('<i class="fa fa-spinner fa-spin"></i> 预测中...');
+
+    $.ajax({
+        url: '{% url "aqi:predict_api" %}',
+        type: 'POST',
+        data: $(this).serialize(),
+        headers: {'X-CSRFToken': getCSRFToken()},
+        success: function(res) {
+            btn.prop('disabled', false).html('<i class="fa fa-calculator"></i> 预测空气质量');
+            if (res.success) {
+                var aqi = res.aqi;
+                $('#aqiValue').text(aqi).css('color', getAQIColor(aqi));
+                var cat = getAQICategory(aqi);
+                $('#aqiCategory').text(cat.category).css('background-color', cat.color);
+                $('#aqiDescription').text(cat.description);
+                $('#resultContainer').show();
+                $('#resultPlaceholder').hide();
+            } else {
+                alert('预测失败: ' + res.message);
+            }
+        },
+        error: function() {
+            btn.prop('disabled', false).html('<i class="fa fa-calculator"></i> 预测空气质量');
+            showToast('请求失败，请重试', 'error');
+        }
+    });
+});
+
+</script>
+{% endblock %}

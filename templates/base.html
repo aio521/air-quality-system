@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>{% block title %}空气质量数据分析与预测系统{% endblock %}</title>
+    <!-- Bootstrap -->
+    <link rel="stylesheet" href="/static/css/bootstrap.min.css">
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="/static/css/font-awesome.css">
+    <!-- HeFeng QWeather Icons -->
+    <link rel="stylesheet" href="/static/css/qweather-icons.css">
+    <!-- Custom System CSS -->
+    <link rel="stylesheet" href="/static/css/custom.css">
+    <!-- ECharts -->
+    <script src="/static/js/echarts.min.js"></script>
+    <!-- jQuery -->
+    <script src="/static/js/jquery.min.js"></script>
+    <!-- City Selector 省份-城市二级联动 -->
+    <script src="/static/js/aqi_utils.js"></script>
+    <script src="/static/js/city_selector.js"></script>
+    {% block extra_head %}{% endblock %}
+</head>
+<body>
+    <!-- 顶部导航栏 -->
+    <nav class="navbar-top">
+        <a href="/" class="logo">
+            <i class="fa fa-cloud"></i>
+            空气质量数据分析与预测系统
+        </a>
+        <div class="user-menu">
+            {% if user.is_authenticated %}
+                <span style="font-size:14px;">{{ user.username }}</span>
+                <div class="dropdown">
+                    <div class="avatar-btn dropdown-toggle" data-toggle="dropdown" id="userAvatar">
+                        {% if user.profile.avatar %}
+                            <img src="{{ user.profile.avatar.url }}" alt="avatar">
+                        {% else %}
+                            <i class="fa fa-user" style="color:#fff;"></i>
+                        {% endif %}
+                    </div>
+                    <ul class="dropdown-menu dropdown-menu-right" id="userMenu">
+                        <li><a class="dropdown-item" href="{% url 'users:profile' %}">
+                            <i class="fa fa-user-circle"></i> 个人信息
+                        </a></li>
+                        <li><a class="dropdown-item" href="{% url 'users:change_password' %}">
+                            <i class="fa fa-lock"></i> 修改密码
+                        </a></li>
+                        <li><hr class="dropdown-divider"></li>
+                        <li><a class="dropdown-item" href="{% url 'users:logout' %}">
+                            <i class="fa fa-sign-out"></i> 退出登录
+                        </a></li>
+                    </ul>
+                </div>
+            {% else %}
+                <a href="{% url 'users:login' %}" class="btn btn-outline-light btn-sm">登录</a>
+                <a href="{% url 'users:register' %}" class="btn btn-light btn-sm">注册</a>
+            {% endif %}
+        </div>
+    </nav>
+
+    {% if user.is_authenticated %}
+    <!-- 侧边栏 -->
+    <aside class="sidebar">
+        <div class="nav-section">主导航</div>
+        <a href="{% url 'aqi:index' %}" class="nav-link {% if request.resolver_match.url_name == 'index' %}active{% endif %}">
+            <i class="fa fa-dashboard"></i> 系统首页
+        </a>
+        <a href="{% url 'aqi:data_list' %}" class="nav-link {% if request.resolver_match.url_name == 'data_list' %}active{% endif %}">
+            <i class="fa fa-table"></i> 空气质量数据
+        </a>
+        <a href="{% url 'aqi:analysis' %}" class="nav-link {% if request.resolver_match.url_name == 'analysis' %}active{% endif %}">
+            <i class="fa fa-bar-chart"></i> 数据分析
+        </a>
+        <a href="{% url 'aqi:prediction' %}" class="nav-link {% if request.resolver_match.url_name == 'prediction' %}active{% endif %}">
+            <i class="fa fa-line-chart"></i> 空气质量预测
+        </a>
+        <div class="nav-section" style="margin-top:12px;">实时数据</div>
+        <a href="{% url 'hefeng:realtime' %}" class="nav-link {% if 'hefeng' in request.resolver_match.app_name and request.resolver_match.url_name == 'realtime' %}active{% endif %}">
+            <i class="qi-1601"></i> 实时空气质量
+            <span class="badge" style="background:#009966;">和风天气</span>
+        </a>
+        <a href="{% url 'hefeng:forecast' %}" class="nav-link {% if 'hefeng' in request.resolver_match.app_name and request.resolver_match.url_name == 'forecast' %}active{% endif %}">
+            <i class="qi-1206"></i> 5天预报
+        </a>
+        <div style="padding:8px 24px;font-size:11px;color:#999;border-top:1px solid #f0f0f0;margin-top:auto;">
+            <i class="fa fa-refresh"></i> 每日同步: <code style="background:#f0f0f0;padding:2px 6px;border-radius:3px;">sync_daily.bat</code>
+        </div>
+        <div class="nav-section" style="margin-top:12px;">AI 智能</div>
+        <a href="{% url 'ai_app:ai_analysis' %}" class="nav-link {% if 'ai_app' in request.resolver_match.app_name %}active{% endif %}">
+            <i class="fa fa-magic"></i> AI 智能分析
+        </a>
+    </aside>
+    {% endif %}
+
+    <!-- 主内容区 -->
+    <main class="main-content" style="{% if not user.is_authenticated %}margin-left:0;{% endif %}">
+        {% if messages %}
+        <div style="margin-bottom:16px;">
+            {% for message in messages %}
+            <div class="alert alert-{% if message.tags == 'error' %}danger{% else %}{{ message.tags }}{% endif %} alert-dismissible fade show" role="alert">
+                {{ message }}
+                <button type="button" class="close" data-dismiss="alert" style="background:none;border:none;font-size:20px;float:right;">&times;</button>
+            </div>
+            {% endfor %}
+        </div>
+        {% endif %}
+
+        {% block content %}{% endblock %}
+    </main>
+
+    <!-- Bootstrap JS -->
+    <script src="/static/js/bootstrap.min.js"></script>
+    <script>
+        // 下拉菜单控制（兼容Bootstrap 3）
+        document.addEventListener('DOMContentLoaded', function() {
+            var avatar = document.getElementById('userAvatar');
+            var menu = document.getElementById('userMenu');
+            if (avatar && menu) {
+                avatar.addEventListener('click', function(e) {
+                    e.stopPropagation();
+                    // Bootstrap 3 dropdown 使用 .open 类
+                    var parent = avatar.closest('.dropdown');
+                    if (parent) {
+                        parent.classList.toggle('open');
+                    } else {
+                        menu.classList.toggle('open');
+                    }
+                });
+                document.addEventListener('click', function(e) {
+                    var parent = avatar.closest('.dropdown');
+                    if (parent) parent.classList.remove('open');
+                    menu.classList.remove('open');
+                });
+                menu.addEventListener('click', function(e) {
+                    e.stopPropagation();
+                });
+            }
+            // 自动关闭alert
+            setTimeout(function() {
+                document.querySelectorAll('.alert').forEach(function(el) {
+                    el.style.display = 'none';
+                });
+            }, 5000);
+        });
+    </script>
+    {% block extra_js %}{% endblock %}
+    <script>
+    // ECharts resize 自动清理：页面卸载时释放所有图表实例
+    window._echartResizeHandlers = [];
+    window._registerEchartCleanup = function(chart, handler) {
+        if (chart && handler) window._echartResizeHandlers.push({chart: chart, handler: handler});
+    };
+    window.addEventListener('beforeunload', function() {
+        window._echartResizeHandlers.forEach(function(item) {
+            try {
+                window.removeEventListener('resize', item.handler);
+                item.chart.dispose();
+            } catch(e) {}
+        });
+        window._echartResizeHandlers = [];
+    });
+    </script>
+</body>
+</html>

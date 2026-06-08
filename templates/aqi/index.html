@@ -1,0 +1,286 @@
+{% extends 'base.html' %}
+{% block title %}系统首页 - 空气质量数据分析与预测系统{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h2>
+        <i class="fa fa-dashboard"></i> 空气质量监控大屏
+        {% if selected_city %}
+        <span style="font-size:18px;color:#1d84df;margin-left:12px;">
+            <i class="fa fa-map-marker"></i> <strong>{{ selected_city }}</strong>
+        </span>
+        {% if latest_data %}
+        <span class="aqi-badge" style="margin-left:8px;font-size:14px;background:{% if latest_data.AQI <= 50 %}#009966{% elif latest_data.AQI <= 100 %}#FFDE33;color:#333{% elif latest_data.AQI <= 150 %}#FF9933{% elif latest_data.AQI <= 200 %}#CC0033{% elif latest_data.AQI <= 300 %}#660099{% else %}#7E0023{% endif %};">
+            {{ latest_data.airQuality }} · AQI {{ latest_data.AQI }}
+        </span>
+        {% endif %}
+        {% else %}
+        <span style="font-size:14px;color:#999;margin-left:12px;">暂无城市数据，请先运行 <code>python manage.py sync_aqi</code></span>
+        {% endif %}
+    </h2>
+    <div class="breadcrumb">系统首页 / 实时监控</div>
+</div>
+
+<!-- 城市信息横幅 -->
+{% if selected_city and latest_data %}
+<div class="city-banner" style="padding:16px 24px;margin-bottom:20px;">
+    <div>
+        <span style="font-size:20px;font-weight:700;"><i class="fa fa-map-marker"></i> {{ selected_city }}</span>
+        <span class="text-sm" style="margin-left:16px;opacity:0.85;">
+            {{ latest_data.date|date:'Y-m-d' }}
+            {% if latest_data.date|date:'Y-m-d' != today_date|date:'Y-m-d' %}
+            <span style="background:#FF9933;color:#fff;padding:2px 8px;border-radius:4px;margin-left:6px;font-size:11px;" title="数据库最新记录非今日，请运行 sync_aqi">⚠ 非今日</span>
+            {% endif %}
+        </span>
+    </div>
+    <div style="text-align:right;">
+        <div style="font-size:13px;opacity:0.8;">空气质量</div>
+        <div style="font-size:28px;font-weight:700;">{{ latest_data.airQuality }} <span style="font-size:18px;">AQI {{ latest_data.AQI }}</span></div>
+    </div>
+</div>
+{% endif %}
+
+<!-- 统计卡片 -->
+<div class="row" style="margin-bottom:20px;">
+    <div class="col-md-3 col-sm-6" style="margin-bottom:16px;">
+        <div class="stat-card">
+            <div class="stat-icon" style="background:linear-gradient(135deg,#1d84df,#1565c0);"><i class="fa fa-cloud"></i></div>
+            <div>
+                <div class="stat-value">{{ latest_data.AQI|default:'--' }}</div>
+                <div class="stat-label">{{ selected_city }} · 当前AQI指数</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3 col-sm-6" style="margin-bottom:16px;">
+        <div class="stat-card">
+            <div class="stat-icon" style="background:linear-gradient(135deg,#009966,#00796b);"><i class="fa fa-tint"></i></div>
+            <div>
+                <div class="stat-value">{{ latest_data.PM25|default:'--' }}</div>
+                <div class="stat-label">{{ selected_city }} · PM2.5 (μg/m³)</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3 col-sm-6" style="margin-bottom:16px;">
+        <div class="stat-card">
+            <div class="stat-icon" style="background:linear-gradient(135deg,#FF9933,#e68900);"><i class="fa fa-industry"></i></div>
+            <div>
+                <div class="stat-value">{{ latest_data.PM10|default:'--' }}</div>
+                <div class="stat-label">{{ selected_city }} · PM10 (μg/m³)</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3 col-sm-6" style="margin-bottom:16px;">
+        <div class="stat-card">
+            <div class="stat-icon" style="background:linear-gradient(135deg,#7E0023,#5a0019);">
+                <span style="font-size:18px;font-weight:700;">{{ latest_data.airQuality|default:'--' }}</span>
+            </div>
+            <div>
+                <div class="stat-value" style="font-size:16px;">{{ latest_data.date|date:'Y-m-d'|default:'--' }}</div>
+                <div class="stat-label">{{ selected_city }} · 空气质量等级</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 查询表单 -->
+<div class="card">
+    <div class="card-body" style="padding:16px 20px;">
+        <form method="get" class="form-filter-row" id="cityForm">
+            <label class="form-filter-label">省份:</label>
+            <select id="provSelect" class="form-control" style="width:110px;"></select>
+            <label class="form-filter-label">城市:</label>
+            <select id="citySelect" name="city" class="form-control" style="width:130px;" disabled></select>
+            <label class="form-filter-label">年份:</label>
+            <select name="year" class="form-control" style="width:100px;">
+                <option value="">全部</option>
+                {% for y in years %}
+                <option value="{{ y }}" {% if y|stringformat:'s' == selected_year %}selected{% endif %}>{{ y }}</option>
+                {% endfor %}
+            </select>
+            <button type="submit" class="btn btn-primary btn-action"><i class="fa fa-search"></i> 查询</button>
+        </form>
+    </div>
+</div>
+<script>
+initCitySelector('provSelect', 'citySelect', null, '{{ selected_city }}');
+</script>
+
+<div class="row equal-height-row">
+    <!-- 中国地图 -->
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header"><i class="fa fa-map-marker"></i> 全国空气质量分布地图</div>
+            <div class="card-body" style="flex:1;display:flex;align-items:stretch;padding:0;">
+                <div id="chinaMap" style="flex:1;min-height:450px;"></div>
+            </div>
+        </div>
+    </div>
+    <!-- 城市排名 -->
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-header"><i class="fa fa-list-ol"></i> 城市平均AQI排名</div>
+            <div class="card-body" style="flex:1;overflow-y:auto;padding:12px 16px;">
+                <table class="table table-hover" style="font-size:13px;margin:0;">
+                    <thead><tr><th>#</th><th>城市</th><th>平均AQI</th></tr></thead>
+                    <tbody>
+                        {% for item in city_avg_aqi|slice:':15' %}
+                        <tr>
+                            <td>{{ forloop.counter }}</td>
+                            <td>{{ item.city }}</td>
+                            <td>
+                                <span class="aqi-badge" style="background:{% if item.avg_aqi <= 50 %}#009966{% elif item.avg_aqi <= 100 %}#FFDE33;color:#333{% elif item.avg_aqi <= 150 %}#FF9933{% elif item.avg_aqi <= 200 %}#CC0033{% elif item.avg_aqi <= 300 %}#660099{% else %}#7E0023{% endif %}">
+                                    {{ item.avg_aqi|floatformat:1 }}
+                                </span>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 最新数据详情 -->
+{% if latest_data %}
+<div class="card">
+    <div class="card-header"><i class="fa fa-info-circle"></i> {{ selected_city }} 最新空气质量详情 ({{ latest_data.date|date:'Y-m-d' }})</div>
+    <div class="card-body">
+        <div class="row text-center">
+            <div class="col-md-2 col-sm-4 col-xs-6" style="padding:12px;">
+                <div style="font-size:22px;font-weight:700;color:#1d84df;">{{ latest_data.AQI }}</div>
+                <div style="font-size:11px;color:#999;">AQI 指数</div>
+            </div>
+            <div class="col-md-2 col-sm-4 col-xs-6" style="padding:12px;">
+                <div style="font-size:22px;font-weight:700;color:#009966;">{{ latest_data.PM25 }}</div>
+                <div style="font-size:11px;color:#999;">PM2.5</div>
+            </div>
+            <div class="col-md-2 col-sm-4 col-xs-6" style="padding:12px;">
+                <div style="font-size:22px;font-weight:700;color:#FF9933;">{{ latest_data.PM10 }}</div>
+                <div style="font-size:11px;color:#999;">PM10</div>
+            </div>
+            <div class="col-md-2 col-sm-4 col-xs-6" style="padding:12px;">
+                <div style="font-size:22px;font-weight:700;color:#660099;">{{ latest_data.So2 }}</div>
+                <div style="font-size:11px;color:#999;">SO₂</div>
+            </div>
+            <div class="col-md-2 col-sm-4 col-xs-6" style="padding:12px;">
+                <div style="font-size:22px;font-weight:700;color:#CC0033;">{{ latest_data.No2 }}</div>
+                <div style="font-size:11px;color:#999;">NO₂</div>
+            </div>
+            <div class="col-md-2 col-sm-4 col-xs-6" style="padding:12px;">
+                <div style="font-size:22px;font-weight:700;color:#7E0023;">{{ latest_data.Co }}</div>
+                <div style="font-size:11px;color:#999;">CO</div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function() {
+    var dom = document.getElementById('chinaMap');
+    if (!dom) return;
+
+    var loadingEl = document.createElement('div');
+    loadingEl.id = 'mapLoading';
+    loadingEl.style.cssText = 'text-align:center;padding:40px;background:#1d84df;color:#fff;font-size:16px;border-radius:8px;';
+    loadingEl.innerHTML = '&#x23F3; 正在加载中国地图...';
+    dom.appendChild(loadingEl);
+
+    var geoCoordMap = {
+        {% include 'aqi/geo_config.html' %}
+    };
+    var mapData = {{ map_data|safe }};
+
+    function removeLoading() {
+        var el = document.getElementById('mapLoading');
+        if (el) el.remove();
+    }
+
+    function renderBarChart() {
+        removeLoading();
+        dom.innerHTML = '';
+        var chart = echarts.init(dom);
+        var cities = [], vals = [];
+        for (var i = 0; i < mapData.length; i++) {
+            if (mapData[i].value > 0) { cities.push(mapData[i].name); vals.push(mapData[i].value); }
+        }
+        chart.setOption({
+            title: { text: '全国城市AQI分布', left:'center', textStyle:{fontSize:14} },
+            tooltip: { trigger:'axis' },
+            grid: { left:'3%', right:'4%', bottom:'15%', containLabel:true },
+            xAxis: { type:'category', data:cities.slice(0,40), axisLabel:{rotate:60,fontSize:9} },
+            yAxis: { type:'value', name:'AQI' },
+            series: [{ type:'bar', data:vals.slice(0,40), itemStyle:{color:'#1d84df'} }]
+        });
+        var rFn1 = function(){ chart.resize(); };
+        window.addEventListener('resize', rFn1);
+        window._registerEchartCleanup(chart, rFn1);
+    }
+
+    function renderMap(geoJson) {
+        removeLoading();
+        dom.innerHTML = '';
+        var chart = echarts.init(dom);
+        try { echarts.registerMap('china', geoJson); } catch(e) { renderBarChart(); return; }
+
+        var scatterData = [];
+        for (var i = 0; i < mapData.length; i++) {
+            var coord = geoCoordMap[mapData[i].name];
+            if (coord && mapData[i].value > 0) {
+                scatterData.push({ name: mapData[i].name, value: coord.concat(mapData[i].value) });
+            }
+        }
+
+        chart.setOption({
+            tooltip: { trigger:'item', formatter:function(p){ return '<b>'+p.name+'</b><br/>AQI: '+(p.value?p.value[2]:'--')+'<br/><small>点击查看详情</small>'; } },
+            visualMap: { min:0, max:150, left:20, bottom:20, calculable:true, inRange:{color:['#009966','#FFDE33','#FF9933','#CC0033']}, text:['高','低'] },
+            geo: { map:'china', zoom:1.2, label:{show:false}, emphasis:{label:{show:true,fontSize:10}}, roam:true, itemStyle:{areaColor:'#f5f5f5',borderColor:'#ddd'} },
+            series: [{
+                name:'AQI', type:'effectScatter', coordinateSystem:'geo', data:scatterData,
+                symbolSize:function(v){ return Math.max(10, v[2]/3); },
+                showEffectOn:'render', rippleEffect:{brushType:'stroke'},
+                label: { show: true, formatter:'{b}', position:'right', fontSize:10, color:'#333' },
+                itemStyle:{color:function(p){var a=p.value[2];if(a<=50)return'#009966';if(a<=100)return'#FFDE33';if(a<=150)return'#FF9933';return'#CC0033';}},
+                emphasis:{label:{show:true,fontSize:12},scale:1.5}
+            }]
+        });
+
+        chart.on('click', function(params) {
+            if (params.seriesName === 'AQI' && params.name) {
+                window.location.href = window.location.pathname + '?city=' + encodeURIComponent(params.name);
+            }
+        });
+
+        var selectedCity = "{{ selected_city|default:'' }}";
+        if (selectedCity && selectedCity.length > 0) {
+            setTimeout(function() {
+                for (var i = 0; i < scatterData.length; i++) {
+                    if (scatterData[i].name === selectedCity) {
+                        chart.dispatchAction({ type:'showTip', seriesIndex:0, dataIndex:i });
+                        chart.dispatchAction({ type:'highlight', seriesIndex:0, dataIndex:i });
+                        setTimeout(function() { chart.dispatchAction({ type:'downplay', seriesIndex:0, dataIndex:i }); }, 3000);
+                        break;
+                    }
+                }
+            }, 800);
+        }
+        var rFn2 = function(){ chart.resize(); };
+        window.addEventListener('resize', rFn2);
+        window._registerEchartCleanup(chart, rFn2);
+    }
+
+    fetch('/static/china.json')
+        .then(function(r){ return r.json(); })
+        .then(function(geo){ renderMap(geo); })
+        .catch(function(){
+            fetch('https://geo.datav.aliyun.com/areas_v3/bound/100000_full.json')
+                .then(function(r){ return r.json(); })
+                .then(function(geo){ renderMap(geo); })
+                .catch(function(){ renderBarChart(); });
+        });
+})();
+</script>
+{% endblock %}

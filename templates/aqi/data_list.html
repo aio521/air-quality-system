@@ -1,0 +1,224 @@
+{% extends 'base.html' %}
+{% block title %}空气质量数据 - 空气质量数据分析与预测系统{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h2><i class="fa fa-table"></i> 空气质量数据</h2>
+    <div class="breadcrumb"><a href="/">首页</a> / 空气质量数据</div>
+</div>
+
+{% if search_city %}
+<div class="city-banner">
+    <span style="font-size:18px;font-weight:700;"><i class="fa fa-map-marker"></i> {{ search_city }}</span>
+    <span class="text-sm" style="opacity:0.85;">共 {{ total }} 条</span>
+</div>
+{% endif %}
+
+<div class="card">
+    <div class="card-body" style="padding:16px 20px;">
+        <form method="get" class="form-filter-row" id="filterForm">
+            
+                <label class="form-filter-label">省份:</label>
+                <select id="provSelect" class="form-control" style="width:110px;"></select>
+            
+                <label class="form-filter-label">城市:</label>
+                <select id="citySelect" name="city" class="form-control" style="width:130px;" disabled>
+                    <option value="">全部城市</option>
+                </select>
+            
+                <label class="form-filter-label">年份:</label>
+                <select name="year" class="form-control" style="width:100px;">
+                    <option value="">全部</option>
+                    {% for y in years %}
+                    <option value="{{ y }}" {% if y|stringformat:'s' == search_year %}selected{% endif %}>{{ y }}</option>
+                    {% endfor %}
+                </select>
+            
+                <label class="form-filter-label">等级:</label>
+                <select name="airQuality" class="form-control" style="width:110px;">
+                    <option value="">全部</option>
+                    <option value="优" {% if search_quality == '优' %}selected{% endif %}>优</option>
+                    <option value="良" {% if search_quality == '良' %}selected{% endif %}>良</option>
+                    <option value="轻度污染" {% if search_quality == '轻度污染' %}selected{% endif %}>轻度</option>
+                    <option value="中度污染" {% if search_quality == '中度污染' %}selected{% endif %}>中度</option>
+                    <option value="重度污染" {% if search_quality == '重度污染' %}selected{% endif %}>重度</option>
+                    <option value="严重污染" {% if search_quality == '严重污染' %}selected{% endif %}>严重</option>
+                </select>
+<button type="submit" class="btn btn-primary btn-action"><i class="fa fa-search"></i> 筛选</button>
+            <a href="{% url 'aqi:data_list' %}" class="btn btn-default btn-action-outline"><i class="fa fa-refresh"></i> 重置</a>
+            {% if not search_city and not search_year and not search_quality %}
+            <a href="?year={{ current_year|default:'2026' }}" class="btn btn-outline-primary btn-action-outline" title="显示全部历史数据"><i class="fa fa-history"></i> 全部历史</a>
+            {% endif %}
+            <a href="{% url 'aqi:export_csv' %}?{% if search_city %}city={{ search_city }}&{% endif %}{% if search_year %}year={{ search_year }}&{% endif %}{% if search_quality %}airQuality={{ search_quality }}{% endif %}" class="btn btn-outline-success btn-action-outline" title="导出当前筛选结果为CSV"><i class="fa fa-download"></i> 导出CSV</a>
+        </form>
+    </div>
+</div>
+<script>
+initCitySelector('provSelect', 'citySelect', null, '{{ search_city }}');
+</script>
+
+<div class="card">
+    <div class="card-header">
+        {% if not search_city and not search_year and not search_quality %}
+        今日数据 · <span id="totalCount">{{ total }}</span> 条
+        {% else %}
+        查询结果 · <span id="totalCount">{{ total }}</span> 条
+        {% endif %}
+        <span style="float:right;font-weight:normal;font-size:13px;color:#999;">
+            已加载 <span id="loadedCount">0</span> 条 · 点击表头排序
+        </span>
+    </div>
+    <div class="card-body" style="padding:0;">
+        <div style="overflow-x:auto;">
+            <table class="table table-hover table-striped" id="dataTable">
+                <thead>
+                    <tr>
+                        <th class="sortable" data-sort="city" style="cursor:pointer;">城市 <i class="fa fa-sort"></i></th>
+                        <th class="sortable" data-sort="date" style="cursor:pointer;">日期 <i class="fa fa-sort"></i></th>
+                        <th class="sortable" data-sort="quality" style="cursor:pointer;">空气质量 <i class="fa fa-sort"></i></th>
+                        <th class="sortable" data-sort="aqi" style="cursor:pointer;">AQI <i class="fa fa-sort"></i></th>
+                        <th class="sortable" data-sort="pm25" style="cursor:pointer;">PM2.5 <i class="fa fa-sort"></i></th>
+                        <th class="sortable" data-sort="pm10" style="cursor:pointer;">PM10 <i class="fa fa-sort"></i></th>
+                        <th class="sortable" data-sort="so2" style="cursor:pointer;">SO2 <i class="fa fa-sort"></i></th>
+                        <th class="sortable" data-sort="no2" style="cursor:pointer;">NO2 <i class="fa fa-sort"></i></th>
+                        <th class="sortable" data-sort="co" style="cursor:pointer;">CO <i class="fa fa-sort"></i></th>
+                        <th class="sortable" data-sort="o3" style="cursor:pointer;">O3 <i class="fa fa-sort"></i></th>
+                    </tr>
+                </thead>
+                <tbody id="tableBody">
+                    {% for d in data_list %}
+                    <tr style="{% if forloop.counter > 20 %}display:none;{% endif %}" class="data-row">
+                        <td data-col="city"><strong>{{ d.city }}</strong></td>
+                        <td data-col="date">{{ d.date|date:'Y-m-d' }}</td>
+                        <td data-col="quality">
+                            <span class="aqi-badge" style="background:
+                                {% if d.airQuality == '优' %}#009966
+                                {% elif d.airQuality == '良' %}#FFDE33;color:#333
+                                {% elif d.airQuality == '轻度污染' %}#FF9933
+                                {% elif d.airQuality == '中度污染' %}#CC0033
+                                {% elif d.airQuality == '重度污染' %}#660099
+                                {% else %}#7E0023{% endif %}">
+                                {{ d.airQuality }}
+                            </span>
+                        </td>
+                        <td data-col="aqi"><strong>{{ d.AQI }}</strong></td>
+                        <td data-col="pm25">{{ d.PM25 }}</td>
+                        <td data-col="pm10">{{ d.PM10 }}</td>
+                        <td data-col="so2">{{ d.So2 }}</td>
+                        <td data-col="no2">{{ d.No2 }}</td>
+                        <td data-col="co">{{ d.Co }}</td>
+                        <td data-col="o3">{{ d.O3 }}</td>
+                    </tr>
+                    {% empty %}
+                    <tr><td colspan="10" style="text-align:center;padding:40px;color:#999;">
+                        {% if search_city or search_year or search_quality %}
+                        <i class="fa fa-search" style="font-size:32px;display:block;margin-bottom:8px;"></i>筛选无匹配结果，请调整筛选条件
+                        {% else %}
+                        <i class="fa fa-database" style="font-size:32px;display:block;margin-bottom:8px;"></i>暂无数据，请先运行 <code>python manage.py sync_aqi</code> 同步数据
+                        {% endif %}
+                    </td></tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+        {% if page_obj and page_obj.paginator.num_pages > 1 %}
+        <div style="padding:16px;text-align:center;border-top:1px solid #f0f0f0;">
+            <div style="display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;">
+                {% if page_obj.has_previous %}
+                    <a href="?{% if search_city %}city={{ search_city }}&{% endif %}{% if search_year %}year={{ search_year }}&{% endif %}{% if search_quality %}airQuality={{ search_quality }}&{% endif %}page=1" class="btn btn-default btn-sm">首页</a>
+                    <a href="?{% if search_city %}city={{ search_city }}&{% endif %}{% if search_year %}year={{ search_year }}&{% endif %}{% if search_quality %}airQuality={{ search_quality }}&{% endif %}page={{ page_obj.previous_page_number }}" class="btn btn-default btn-sm">上一页</a>
+                {% endif %}
+                <span style="padding:0 12px;color:#555;">第 {{ page_obj.number }} / {{ page_obj.paginator.num_pages }} 页（共 {{ page_obj.paginator.count }} 条）</span>
+                {% if page_obj.has_next %}
+                    <a href="?{% if search_city %}city={{ search_city }}&{% endif %}{% if search_year %}year={{ search_year }}&{% endif %}{% if search_quality %}airQuality={{ search_quality }}&{% endif %}page={{ page_obj.next_page_number }}" class="btn btn-default btn-sm">下一页</a>
+                    <a href="?{% if search_city %}city={{ search_city }}&{% endif %}{% if search_year %}year={{ search_year }}&{% endif %}{% if search_quality %}airQuality={{ search_quality }}&{% endif %}page={{ page_obj.paginator.num_pages }}" class="btn btn-default btn-sm">末页</a>
+                {% endif %}
+            </div>
+        </div>
+        {% else %}
+        <div id="loadMoreBox" style="padding:16px;text-align:center;border-top:1px solid #f0f0f0;">
+            <button id="loadMoreBtn" class="btn btn-outline-primary" style="padding:8px 32px;">
+                <i class="fa fa-angle-down"></i> 加载更多 <span id="remainCount"></span>
+            </button>
+        </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+(function() {
+    var BATCH = 20;
+    var rows = document.querySelectorAll('.data-row');
+    var total = rows.length;
+    var loaded = Math.min(BATCH, total);
+    var btn = document.getElementById('loadMoreBtn');
+    var remainEl = document.getElementById('remainCount');
+    var loadedEl = document.getElementById('loadedCount');
+    var loadBox = document.getElementById('loadMoreBox');
+
+    loadedEl.textContent = loaded;
+    if (total <= BATCH) {
+        loadBox.innerHTML = '<span style="color:#999;font-size:13px;">已加载全部 ' + total + ' 条</span>';
+        return;
+    }
+
+    function updateUI() {
+        var remaining = total - loaded;
+        if (remaining <= 0) {
+            loadBox.innerHTML = '<span style="color:#999;font-size:13px;">已加载全部 ' + total + ' 条</span>';
+            return;
+        }
+        remainEl.textContent = '(' + remaining + '条剩余)';
+    }
+    updateUI();
+
+    btn.addEventListener('click', function() {
+        var toLoad = Math.min(BATCH, total - loaded);
+        for (var i = loaded; i < loaded + toLoad; i++) {
+            if (rows[i]) rows[i].style.display = '';
+        }
+        loaded += toLoad;
+        loadedEl.textContent = loaded;
+        updateUI();
+    });
+})();
+
+(function() {
+    var table = document.getElementById('dataTable');
+    if (!table) return;
+    var headers = table.querySelectorAll('th.sortable');
+    var tbody = table.querySelector('tbody');
+    var currentSort = null, currentOrder = 'asc';
+    var numCols = ['aqi','pm25','pm10','so2','no2','co','o3'];
+    var qualityOrder = {'优':1,'良':2,'轻度污染':3,'中度污染':4,'重度污染':5,'严重污染':6};
+
+    headers.forEach(function(th) {
+        th.addEventListener('click', function() {
+            var key = this.getAttribute('data-sort');
+            if (currentSort === key) { currentOrder = currentOrder === 'asc' ? 'desc' : 'asc'; }
+            else { currentSort = key; currentOrder = 'asc'; }
+
+            headers.forEach(function(h) { h.querySelector('i').className = 'fa fa-sort'; });
+            this.querySelector('i').className = currentOrder === 'asc' ? 'fa fa-sort-asc' : 'fa fa-sort-desc';
+
+            var rows = Array.from(tbody.querySelectorAll('.data-row'));
+            rows.sort(function(a, b) {
+                var av = a.querySelector('[data-col="'+key+'"]').textContent.trim();
+                var bv = b.querySelector('[data-col="'+key+'"]').textContent.trim();
+                if (key === 'quality') { av = qualityOrder[av]||0; bv = qualityOrder[bv]||0; return currentOrder === 'asc' ? av - bv : bv - av; }
+                if (numCols.indexOf(key) >= 0) { av = parseFloat(av)||0; bv = parseFloat(bv)||0; return currentOrder === 'asc' ? av - bv : bv - av; }
+                return currentOrder === 'asc' ? av.localeCompare(bv, 'zh-CN') : bv.localeCompare(av, 'zh-CN');
+            });
+            rows.forEach(function(r) { tbody.appendChild(r); });
+            var currentLoaded = parseInt(document.getElementById('loadedCount').textContent) || 20;
+            var allRows = tbody.querySelectorAll('.data-row');
+            for (var i = 0; i < allRows.length; i++) {
+                allRows[i].style.display = i < currentLoaded ? '' : 'none';
+            }
+        });
+    });
+})();
+</script>
+{% endblock %}

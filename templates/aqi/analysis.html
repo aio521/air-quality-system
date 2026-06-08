@@ -1,0 +1,224 @@
+{% extends 'base.html' %}
+{% block title %}数据分析 - 空气质量数据分析与预测系统{% endblock %}
+{% load aqi_filters %}
+{% block content %}
+<div class="page-header">
+    <h2><i class="fa fa-bar-chart"></i> 多维度数据分析</h2>
+    <div class="breadcrumb"><a href="/">首页</a> / 数据分析</div>
+</div>
+<div class="card">
+    <div class="card-body" style="padding:16px 20px;">
+        <form method="get" class="form-filter-row">
+            
+                <label class="form-filter-label">分析类型:</label>
+                <select name="type" class="form-control" onchange="this.form.submit()" style="width:120px;">
+                    <option value="daily" {% if analysis_type == 'daily' %}selected{% endif %}>日度趋势</option>
+                    <option value="city_compare" {% if analysis_type == 'city_compare' %}selected{% endif %}>城市对比</option>
+                    <option value="monthly" {% if analysis_type == 'monthly' %}selected{% endif %}>月度分析</option>
+                    <option value="yearly" {% if analysis_type == 'yearly' %}selected{% endif %}>年度趋势</option>
+                    <option value="yoy" {% if analysis_type == 'yoy' %}selected{% endif %}>同比对比</option>
+                </select>
+            
+                <label class="form-filter-label">省份:</label>
+                <select id="provSelect" class="form-control" style="width:110px;"></select>
+            
+                <label class="form-filter-label">城市:</label>
+                <select id="citySelect" name="city" class="form-control" style="width:130px;" disabled>
+                    <option value="">全部</option>
+                </select>
+<script>initCitySelector('provSelect','citySelect',null,'{{ selected_city }}');</script>
+            
+                <label class="form-filter-label">年份:</label>
+                <select name="year" class="form-control" style="width:100px;">
+                    <option value="">全部</option>
+                    {% for y in years %}
+                    <option value="{{ y }}" {% if y|stringformat:'s' == selected_year %}selected{% endif %}>{{ y }}</option>
+                    {% endfor %}
+                </select>
+<button type="submit" class="btn btn-primary btn-action"><i class="fa fa-refresh"></i> 分析</button>
+        </form>
+    </div>
+</div>
+
+{% if analysis_type == 'yearly' %}
+<div class="row">
+    <div class="col-md-6">
+        <div class="card"><div class="card-header">年度AQI与PM2.5趋势</div><div class="card-body"><div id="chartYearly" style="height:350px;"></div></div></div>
+    </div>
+    <div class="col-md-6">
+        <div class="card"><div class="card-header">空气质量等级分布</div><div class="card-body"><div id="chartGoodAir" style="height:350px;"></div></div></div>
+    </div>
+</div>
+<div class="row">
+    <div class="col-md-12">
+        <div class="card"><div class="card-header">PM2.5和PM10月度变化</div><div class="card-body"><div id="chartPMMonthly" style="height:350px;"></div></div></div>
+    </div>
+</div>
+{% endif %}
+
+{% if analysis_type == 'monthly' %}
+<div class="row">
+    <div class="col-md-12"><div class="card"><div class="card-header">月度AQI趋势（含极值）</div><div class="card-body"><div id="chartMonthly" style="height:380px;"></div></div></div></div>
+<div class="row">
+    <div class="col-md-12"><div class="card"><div class="card-header">日度AQI波动</div><div class="card-body"><div id="chartDaily" style="height:350px;"></div></div></div></div>
+</div>
+{% endif %}
+
+{% if analysis_type == 'daily' %}
+<div class="row">
+    <div class="col-md-12"><div class="card"><div class="card-header">日度AQI趋势（最近10天，可拖拽缩放）</div><div class="card-body"><div id="chartDaily" style="height:380px;"></div></div></div></div>
+<div class="row">
+    <div class="col-md-6"><div class="card"><div class="card-header">空气质量等级分布</div><div class="card-body"><div id="chartGoodAir" style="height:320px;"></div></div></div></div>
+<div class="col-md-6"><div class="card"><div class="card-header">各污染物平均值</div><div class="card-body"><div id="chartPollutant" style="height:320px;"></div></div></div></div>
+</div>
+{% endif %}
+
+{% if analysis_type == 'yoy' %}
+<div class="row">
+    <div class="col-md-12"><div class="card"><div class="card-header">同比AQI对比（{{ yoy_data.last_year }}年 vs {{ yoy_data.this_year }}年）</div><div class="card-body"><div id="chartYoY" style="height:380px;"></div></div></div></div>
+</div>
+{% endif %}
+
+{% if analysis_type == 'city_compare' %}
+<div class="row">
+    <div class="col-md-6"><div class="card"><div class="card-header">城市平均AQI对比（Top30）</div><div class="card-body"><div id="chartCityAvg" style="height:380px;"></div></div></div></div>
+<div class="col-md-6"><div class="card"><div class="card-header">各污染物平均值</div><div class="card-body"><div id="chartPollutant" style="height:380px;"></div></div></div></div>
+<div class="row">
+    <div class="col-md-6"><div class="card"><div class="card-header">SO2和NO2城市对比（Top30）</div><div class="card-body"><div id="chartSO2NO2" style="height:350px;"></div></div></div></div>
+<div class="col-md-6"><div class="card"><div class="card-header">CO浓度分类</div><div class="card-body"><div id="chartCO" style="height:350px;"></div></div></div></div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+<script>
+// === 安全工具函数 ===
+function safeData(obj, key, fallback) { return (obj && obj[key] && obj[key].length) ? obj[key] : (fallback || []); }
+
+// === 空图表占位检测 ===
+setTimeout(function() {
+    document.querySelectorAll('[id^="chart"]').forEach(function(el) {
+        // ECharts 未渲染时内部为空或只有空 div
+        if (el.children.length === 0 || el.innerHTML.trim() === '') {
+            el.innerHTML = '<div style="text-align:center;padding:40px;color:#999;font-size:14px;"><i class="fa fa-info-circle" style="font-size:28px;display:block;margin-bottom:8px;"></i>该条件下暂无数据，请调整筛选条件</div>';
+        }
+    });
+}, 600);
+
+{% if analysis_type == 'yearly' %}
+(function(){
+    var c=echarts.init(document.getElementById('chartYearly'));
+    c.setOption({tooltip:{trigger:'axis'},legend:{data:['AQI','PM2.5','PM10']},
+        xAxis:{type:'category',data:safeData({{ yearly_data|safe }},'years',[])},
+        yAxis:{type:'value'},
+        series:[{name:'AQI',type:'line',data:safeData({{ yearly_data|safe }},'aqi_trend',[]),smooth:true,lineStyle:{width:3}},
+            {name:'PM2.5',type:'line',data:safeData({{ yearly_data|safe }},'pm25_trend',[]),smooth:true},
+            {name:'PM10',type:'line',data:safeData({{ yearly_data|safe }},'pm10_trend',[]),smooth:true}]});
+})();
+(function(){
+    var c=echarts.init(document.getElementById('chartGoodAir'));
+    c.setOption({tooltip:{trigger:'item'},series:[{type:'pie',radius:['45%','75%'],
+        data:[{% if good_air.labels and good_air.values %}{% for label,value in good_air.labels|zip:good_air.values %}{name:'{{ label }}',value:{{ value }}}{% if not forloop.last %},{% endif %}{% endfor %}{% endif %}]}]});
+})();
+(function(){
+    var c=echarts.init(document.getElementById('chartPMMonthly'));
+    c.setOption({tooltip:{trigger:'axis'},legend:{data:['PM2.5','PM10']},
+        xAxis:{type:'category',data:safeData({{ pm_monthly|safe }},'months',[])},
+        yAxis:{type:'value'},
+        series:[{name:'PM2.5',type:'bar',data:safeData({{ pm_monthly|safe }},'pm25_values',[])},
+            {name:'PM10',type:'bar',data:safeData({{ pm_monthly|safe }},'pm10_values',[])}]});
+})();
+{% endif %}
+
+{% if analysis_type == 'monthly' %}
+(function(){
+    var c=echarts.init(document.getElementById('chartMonthly'));
+    c.setOption({tooltip:{trigger:'axis'},legend:{data:['平均AQI','最高AQI','最低AQI']},
+        xAxis:{type:'category',data:safeData({{ monthly_aqi|safe }},'months',[])},
+        yAxis:{type:'value'},
+        series:[{name:'平均AQI',type:'line',data:safeData({{ monthly_aqi|safe }},'avg_aqi',[]),smooth:true},
+            {name:'最高AQI',type:'line',data:safeData({{ monthly_aqi|safe }},'max_aqi',[]),lineStyle:{type:'dashed'}},
+            {name:'最低AQI',type:'line',data:safeData({{ monthly_aqi|safe }},'min_aqi',[]),lineStyle:{type:'dashed'}}]});
+})();
+(function(){
+    var c=echarts.init(document.getElementById('chartDaily'));
+    c.setOption({tooltip:{trigger:'axis'},dataZoom:[{type:'inside'},{type:'slider'}],
+        xAxis:{type:'category',data:safeData({{ daily_aqi|safe }},'dates',[])},
+        yAxis:{type:'value'},
+        series:[{name:'AQI',type:'line',data:safeData({{ daily_aqi|safe }},'aqi_values',[]),smooth:true,symbol:'none'}]});
+})();
+{% endif %}
+
+{% if analysis_type == 'daily' %}
+(function(){
+    var c=echarts.init(document.getElementById('chartDaily'));
+    c.setOption({tooltip:{trigger:'axis'},
+        dataZoom:[{type:'inside'},{type:'slider',bottom:'5%'}],
+        grid:{left:'3%',right:'4%',bottom:'15%',containLabel:true},
+        xAxis:{type:'category',data:safeData({{ daily_aqi|safe }},'dates',[])},
+        yAxis:{type:'value',name:'AQI'},
+        series:[{name:'AQI',type:'line',data:safeData({{ daily_aqi|safe }},'aqi_values',[]),smooth:true,symbol:'circle',symbolSize:6,lineStyle:{width:2},areaStyle:{color:'rgba(29,132,223,0.1)'},markLine:{silent:true,symbol:'none',lineStyle:{type:'dashed'},data:[{yAxis:50,label:{formatter:'优'},lineStyle:{color:'#009966'}},{yAxis:100,label:{formatter:'良'},lineStyle:{color:'#FFDE33'}}]}}]});
+})();
+(function(){
+    var c=echarts.init(document.getElementById('chartGoodAir'));
+    c.setOption({tooltip:{trigger:'item'},series:[{type:'pie',radius:['45%','75%'],
+        data:[{% if good_air.labels and good_air.values %}{% for label,value in good_air.labels|zip:good_air.values %}{name:'{{ label }}',value:{{ value }}}{% if not forloop.last %},{% endif %}{% endfor %}{% endif %}]}]});
+})();
+(function(){
+    var c=echarts.init(document.getElementById('chartPollutant'));
+    c.setOption({tooltip:{trigger:'axis'},
+        xAxis:{type:'category',data:safeData({{ pollutant_avg|safe }},'labels',['AQI','PM2.5','PM10','SO2','NO2','CO','O3'])},
+        yAxis:{type:'value'},series:[{type:'bar',data:safeData({{ pollutant_avg|safe }},'values',[]),itemStyle:{color:'#1d84df'}}]});
+})();
+{% endif %}
+
+{% if analysis_type == 'yoy' %}
+(function(){
+    var c=echarts.init(document.getElementById('chartYoY'));
+    c.setOption({tooltip:{trigger:'axis'},legend:{data:['{{ yoy_data.last_year }}年','{{ yoy_data.this_year }}年']},
+        xAxis:{type:'category',data:safeData({{ yoy_data|safe }},'months',[])},
+        yAxis:{type:'value',name:'AQI'},
+        series:[
+            {name:'{{ yoy_data.last_year }}年',type:'line',data:safeData({{ yoy_data|safe }},'last_aqi',[]),smooth:true,lineStyle:{type:'dashed'}},
+            {name:'{{ yoy_data.this_year }}年',type:'line',data:safeData({{ yoy_data|safe }},'this_aqi',[]),smooth:true,lineStyle:{width:3}}
+        ]});
+})();
+{% endif %}
+
+{% if analysis_type == 'city_compare' %}
+(function(){
+    var c=echarts.init(document.getElementById('chartCityAvg'));
+    var cities=safeData({{ city_avg|safe }},'cities',[]).slice(0,30);
+    var vals=safeData({{ city_avg|safe }},'aqi_values',[]).slice(0,30);
+    c.setOption({tooltip:{trigger:'axis'},grid:{left:'3%',right:'4%',bottom:'20%',containLabel:true},
+        xAxis:{type:'category',data:cities,axisLabel:{rotate:45,fontSize:9}},
+        yAxis:{type:'value',name:'平均AQI'},
+        series:[{type:'bar',data:vals,itemStyle:{color:'#1d84df'}}]});
+})();
+(function(){
+    var c=echarts.init(document.getElementById('chartPollutant'));
+    c.setOption({tooltip:{trigger:'axis'},
+        xAxis:{type:'category',data:safeData({{ pollutant_avg|safe }},'labels',['AQI','PM2.5','PM10','SO2','NO2','CO','O3'])},
+        yAxis:{type:'value'},series:[{type:'bar',data:safeData({{ pollutant_avg|safe }},'values',[]),itemStyle:{color:'#1d84df'}}]});
+})();
+(function(){
+    var c=echarts.init(document.getElementById('chartSO2NO2'));
+    var cities=safeData({{ so2_no2|safe }},'cities',[]).slice(0,30);
+    var so2=safeData({{ so2_no2|safe }},'avg_so2',[]).slice(0,30);
+    var no2=safeData({{ so2_no2|safe }},'avg_no2',[]).slice(0,30);
+    c.setOption({tooltip:{trigger:'axis'},legend:{data:['SO2','NO2']},grid:{left:'3%',right:'4%',bottom:'20%',containLabel:true},
+        xAxis:{type:'category',data:cities,axisLabel:{rotate:45,fontSize:9}},
+        yAxis:{type:'value'},series:[{name:'SO2',type:'bar',data:so2},{name:'NO2',type:'bar',data:no2}]});
+})();
+(function(){
+    var c=echarts.init(document.getElementById('chartCO'));
+    c.setOption({tooltip:{trigger:'item'},series:[{type:'pie',radius:'65%',
+        data:[{% if co_class.labels and co_class.values %}{% for label,value in co_class.labels|zip:co_class.values %}{name:'{{ label }}',value:{{ value }}}{% if not forloop.last %},{% endif %}{% endfor %}{% endif %}]}]});
+})();
+{% endif %}
+</script>
+
+</div>
+</div>
+</div>
+{% endblock %}
